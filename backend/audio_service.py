@@ -27,18 +27,18 @@ class AudioValidationService:
 
         file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
         if file_size_mb > max_size_mb:
-            return False, f"File size ({file_size_mb:.1f} MB) exceeds maximum allowed limit of {max_size_mb} MB.", {}
+            return False, f"Invalid Format: File size ({file_size_mb:.1f} MB) exceeds maximum allowed limit of {max_size_mb} MB.", {}
 
         ext = os.path.splitext(file_path)[1].lower()
         if ext not in self.SUPPORTED_EXTENSIONS:
-            return False, f"Unsupported audio format ({ext}). Supported formats: WAV, MP3, FLAC.", {}
+            return False, f"Invalid Format: Unsupported audio format ({ext or 'unknown'}). Supported formats: WAV, MP3, FLAC, M4A, OGG.", {}
 
         try:
             # Load with librosa (resample to 22050 Hz standard bioacoustic rate)
             y, sr = librosa.load(file_path, sr=22050, mono=True)
             duration = librosa.get_duration(y=y, sr=sr)
         except Exception as e:
-            return False, f"Corrupted or unreadable audio recording: {str(e)}", {}
+            return False, f"Invalid Format: Corrupted or unreadable audio recording: {str(e)}", {}
 
         if duration < 0.5:
             return False, f"Audio duration too short ({duration:.2f}s). Minimum required duration is 0.5 seconds.", {}

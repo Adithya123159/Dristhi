@@ -20,17 +20,17 @@ class ImageValidationService:
 
         file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
         if file_size_mb > max_size_mb:
-            return False, f"File size ({file_size_mb:.1f} MB) exceeds maximum allowed limit of {max_size_mb} MB.", {}
+            return False, f"Invalid Format: File size ({file_size_mb:.1f} MB) exceeds maximum allowed limit of {max_size_mb} MB.", {}
 
         ext = os.path.splitext(file_path)[1].lower()
         if ext not in ['.jpg', '.jpeg', '.png', '.webp']:
-            return False, f"Unsupported image format ({ext}). Supported formats: JPG, JPEG, PNG, WebP.", {}
+            return False, f"Invalid Format: Unsupported image format ({ext or 'unknown'}). Supported formats: JPG, JPEG, PNG, WebP.", {}
 
         try:
             with Image.open(file_path) as img:
                 img.verify()
         except Exception as e:
-            return False, f"Corrupted or unreadable image file: {str(e)}", {}
+            return False, f"Invalid Format: Corrupted or unreadable image file: {str(e)}", {}
 
         # Reopen for reading dimensions & quality checks
         try:
