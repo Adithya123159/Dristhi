@@ -3,6 +3,9 @@ import json
 import base64
 import requests
 from typing import Dict, Any, Optional, Tuple
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class GeminiMultimodalService:
     """
@@ -14,12 +17,11 @@ class GeminiMultimodalService:
     """
 
     SUPPORTED_MODELS = [
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-flash-latest",
-        "gemini-flash-lite-latest",
-        "gemini-3.8-flash",
-        "gemini-2.5-flash"
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-flash-latest"
     ]
 
     @staticmethod
@@ -182,7 +184,7 @@ class GeminiMultimodalService:
         except Exception as e:
             return False, {"error": f"Failed to parse Gemini Vision response: {e}"}
 
-    def identify_audio(self, audio_path: str, api_key: str) -> Tuple[bool, Dict[str, Any]]:
+    def identify_audio(self, audio_path: str, api_key: str, original_filename: str = "") -> Tuple[bool, Dict[str, Any]]:
         """
         Analyzes bird vocalization / voice recording using Google Gemini Audio Understanding.
         Returns: (success: bool, result_or_error_dict)
@@ -207,14 +209,23 @@ class GeminiMultimodalService:
         except Exception as e:
             return False, {"error": f"Failed to read audio file: {e}"}
 
+        metadata_hint = f"\n[FILE CONTEXT / RECORDING METADATA]: '{original_filename}'\n" if original_filename else ""
+
         prompt = (
             "You are an expert avian bioacoustician, ornithologist, and sound classifier specializing in bird songs, calls, chirps, and bioacoustics.\n"
+            f"{metadata_hint}"
             "Listen to and analyze this uploaded audio recording with rigorous scientific precision:\n\n"
-            "STEP 1: STRICT BIOACOUSTIC VALIDATION\n"
-            "- Does this audio recording contain genuine bird vocalizations, songs, chirps, trills, whistles, or calls? "
-            "(Set is_bird_sound: true if bird sounds are audible, even with background ambient sound).\n"
-            "- If the recording is ONLY human speech, music, dog barking, vehicle/traffic engine noise, mechanical rumble, or pure silence without any bird sounds, "
-            "you MUST set is_bird_sound to false and describe the non-bird sound in 'detected_sound' (e.g. 'human speech conversation', 'car traffic rumble', 'silence').\n\n"
+            "STEP 1: BIOACOUSTIC VALIDATION & BROAD AVIAN SOUND RECOGNITION\n"
+            "- Determine if this audio contains bird vocalizations, calls, chirps, screams, trills, whistles, squawks, or songs.\n"
+            "CRITICAL NOTE ON AVIAN SOUND DIVERSITY:\n"
+            "  * Peafowls / Peacocks (Pavo cristatus) produce loud, horn-like, wailing trumpet calls ('may-awe!', 'kee-ow!', 'ka-an!') with strong vowel-like harmonics. DO NOT mistake authentic peacock / peafowl calls for human speech or screaming!\n"
+            "  * Crows and Corvids produce harsh raspy caws.\n"
+            "  * Owls produce low-frequency hoots, snorts, and shrieks.\n"
+            "  * Parrots and Parakeets produce loud shrieking and chatter.\n"
+            "  * Raptors (Eagles, Kites, Hawks) produce piercing high-frequency whistles and screams.\n"
+            "  * Songbirds (Koel, Sunbirds, Sparrows, Bulbuls) produce melodic whistles, trills, and chirps.\n"
+            "- If ANY bird vocalization or avian call is audible (even with background wind, traffic, water, or ambient noise), YOU MUST SET is_bird_sound: true and proceed to identify the species in Step 2.\n"
+            "- ONLY set is_bird_sound: false if the audio is 100% EXCLUSIVELY non-bird: e.g. human beings having an ordinary spoken language conversation with clear words, indoor television/radio, pure motor engine noise with no birds, or total silence.\n\n"
             "STEP 2: SPECIES VOCALIZATION IDENTIFICATION & COMPLETE BIOLOGICAL PROFILE\n"
             "If is_bird_sound is true, identify the bird species from its song pattern, chirp frequency, pitch modulation, and harmonic cadence.\n"
             "Generate a complete, scientifically authenticated species profile conforming strictly to eBird, Cornell Lab of Ornithology, and IUCN Red List standards.\n\n"

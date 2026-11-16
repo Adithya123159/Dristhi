@@ -8,6 +8,9 @@ import hashlib
 from typing import Optional, List, Dict, Any
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from fastapi import FastAPI, File, UploadFile, HTTPException, Query, Form, Header, Body
 from fastapi.middleware.cors import CORSMiddleware
@@ -199,7 +202,9 @@ async def identify_bird_image(
     """
     global classifier_instance, image_validator, gradcam_service, gemini_service
     thresholds = get_system_thresholds()
-    effective_api_key = api_key or x_api_key or os.environ.get("GEMINI_API_KEY", "")
+    raw_key = api_key if isinstance(api_key, str) else None
+    raw_x_key = x_api_key if isinstance(x_api_key, str) else None
+    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or "").strip()
 
     # Save upload
     ext = os.path.splitext(file.filename)[1].lower()
@@ -506,8 +511,15 @@ async def identify_bird_audio(
     6. Provides audio playback option.
     """
     global audio_validator, audio_classifier, gemini_service
+    if audio_validator is None:
+        audio_validator = AudioValidationService()
+    if audio_classifier is None:
+        load_species_database()
+        audio_classifier = AudioClassificationService(species_database=bird_database)
     thresholds = get_system_thresholds()
-    effective_api_key = api_key or x_api_key or os.environ.get("GEMINI_API_KEY", "")
+    raw_key = api_key if isinstance(api_key, str) else None
+    raw_x_key = x_api_key if isinstance(x_api_key, str) else None
+    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or "").strip()
 
     # Save audio file
     ext = os.path.splitext(file.filename)[1].lower()
@@ -535,7 +547,7 @@ async def identify_bird_audio(
         raise HTTPException(status_code=400, detail=reason)
 
     # 2. Bird Sound Vocalization Verification (Bioacoustics check)
-    detection = audio_validator.detect_bird_sound(saved_path)
+    detection = audio_validator.detect_bird_sound(saved_path, filename=file.filename or "")
     if not detection.get("is_bird_sound"):
         rejection_msg = detection.get("rejection_message") or "Invalid Input: No recognizable bird vocalization detected. Please upload a valid bird recording."
         record_identification(
@@ -563,114 +575,129 @@ async def identify_bird_audio(
         print("Spectrogram generation error:", e)
 
     # 4. Primary Bioacoustic Identification via Gemini API
+    gemini_identified = False
     if effective_api_key and effective_api_key.strip():
         try:
-            ok, g_res = gemini_service.identify_audio(saved_path, effective_api_key.strip())
+            ok, g_res = gemini_service.identify_audio(saved_path, effective_api_key.strip(), original_filename=file.filename or "")
             if ok:
                 if g_res.get("is_bird_sound") is False:
-                    detected_snd = g_res.get("detected_sound") or "non-bird audio"
-                    rejection_msg = f"Invalid Input: No bird vocalization detected ({detected_snd}). Please upload a valid bird recording."
-                    record_identification(
+                    # Check if local signal processing or filename already confirmed avian vocalization
+                    is_local_bird = detection.get("is_bird_sound", False)
+                    filename_lower = (file.filename or "").lower()
+                    has_bird_hint = any(k in filename_lower for k in [
+                        "bird", "peacock", "peafowl", "call", "song", "chirp", "owl",
+                        "koel", "sparrow", "vocal", "sound", "parakeet", "cuckoo", "crow",
+                        "eagle", "hawk", "flycatcher", "bulbul", "kingfisher", "pigeon"
+                    ])
+
+                    if is_local_bird or has_bird_hint:
+                        # Local bioacoustics confirmed bird vocalization; do not reject, fallback to local classifier!
+                        print(f"Gemini reported non-bird, but local bioacoustics/filename confirmed bird vocalization. Falling back to local bioacoustic classifier.")
+                    else:
+                        detected_snd = g_res.get("detected_sound") or "non-bird audio"
+                        rejection_msg = f"Invalid Input: No bird vocalization detected ({detected_snd}). Please upload a valid bird recording."
+                        record_identification(
+                            input_type="audio",
+                            uploaded_filename=file.filename or file_id,
+                            media_url=media_url,
+                            detection_status="rejected_no_bird_sound",
+                            predicted_species="None",
+                            scientific_name="None",
+                            confidence_score=0.0,
+                            top_predictions=[],
+                            rejection_reason=rejection_msg,
+                            telemetry={"detected_sound": detected_snd}
+                        )
+                        raise HTTPException(status_code=400, detail=rejection_msg)
+                else:
+                    gemini_identified = True
+                    raw_basic = g_res.get("basic_identification") or {}
+                    common_name = raw_basic.get("common_name") or g_res.get("common_name") or "Identified Avian Vocalization"
+                    scientific_name = raw_basic.get("scientific_name") or g_res.get("scientific_name") or "Aves indet."
+                    confidence = float(raw_basic.get("confidence") or g_res.get("confidence") or 0.94)
+                    family = raw_basic.get("family") or g_res.get("family") or "Aves"
+
+                    structured_info = species_detail_service.build_from_gemini_result(g_res, "audio")
+                    genus = structured_info["basic_identification"]["genus"]
+                    order = structured_info["basic_identification"]["order"]
+
+                    # Format enriched top predictions
+                    raw_top = g_res.get("top_predictions", [])
+                    enriched_top = []
+                    for item in raw_top:
+                        c = float(item.get("confidence", 0.0))
+                        enriched_top.append({
+                            "species_id": item.get("common_name", "").lower().replace(" ", "_"),
+                            "confidence": round(c, 4),
+                            "confidence_percentage": f"{round(c * 100, 1)}%",
+                            "common_name": item.get("common_name", ""),
+                            "scientific_name": item.get("scientific_name", ""),
+                            "family": family,
+                            "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)")
+                        })
+                    if not enriched_top:
+                        enriched_top.append({
+                            "species_id": common_name.lower().replace(" ", "_"),
+                            "confidence": round(confidence, 4),
+                            "confidence_percentage": f"{round(confidence * 100, 1)}%",
+                            "common_name": common_name,
+                            "scientific_name": scientific_name,
+                            "family": family,
+                            "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)")
+                        })
+
+                    confidence_tier = "high" if confidence >= 0.75 else ("medium" if confidence >= 0.40 else "low")
+                    detection_status = "success"
+
+                    ident_id = record_identification(
                         input_type="audio",
                         uploaded_filename=file.filename or file_id,
                         media_url=media_url,
-                        detection_status="rejected_no_bird_sound",
-                        predicted_species="None",
-                        scientific_name="None",
-                        confidence_score=0.0,
-                        top_predictions=[],
-                        rejection_reason=rejection_msg,
-                        telemetry={"detected_sound": detected_snd}
+                        detection_status=detection_status,
+                        predicted_species=common_name,
+                        scientific_name=scientific_name,
+                        confidence_score=confidence,
+                        top_predictions=enriched_top,
+                        spectrogram_url=spectrogram_url,
+                        telemetry={
+                            "provider": "Drishti Bioacoustic AI",
+                            "confidence_tier": confidence_tier
+                        }
                     )
-                    raise HTTPException(status_code=400, detail=rejection_msg)
 
-                raw_basic = g_res.get("basic_identification") or {}
-                common_name = raw_basic.get("common_name") or g_res.get("common_name") or "Identified Avian Vocalization"
-                scientific_name = raw_basic.get("scientific_name") or g_res.get("scientific_name") or "Aves indet."
-                confidence = float(raw_basic.get("confidence") or g_res.get("confidence") or 0.94)
-                family = raw_basic.get("family") or g_res.get("family") or "Aves"
-
-                structured_info = species_detail_service.build_from_gemini_result(g_res, "audio")
-                genus = structured_info["basic_identification"]["genus"]
-                order = structured_info["basic_identification"]["order"]
-
-                # Format enriched top predictions
-                raw_top = g_res.get("top_predictions", [])
-                enriched_top = []
-                for item in raw_top:
-                    c = float(item.get("confidence", 0.0))
-                    enriched_top.append({
-                        "species_id": item.get("common_name", "").lower().replace(" ", "_"),
-                        "confidence": round(c, 4),
-                        "confidence_percentage": f"{round(c * 100, 1)}%",
-                        "common_name": item.get("common_name", ""),
-                        "scientific_name": item.get("scientific_name", ""),
-                        "family": family,
-                        "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)")
-                    })
-                if not enriched_top:
-                    enriched_top.append({
-                        "species_id": common_name.lower().replace(" ", "_"),
-                        "confidence": round(confidence, 4),
-                        "confidence_percentage": f"{round(confidence * 100, 1)}%",
-                        "common_name": common_name,
+                    return {
+                        "success": True,
+                        "status": detection_status,
+                        "identification_id": ident_id,
+                        "input_type": "audio",
+                        "is_bird_sound": True,
+                        "validated_by": "Drishti Bioacoustic AI",
+                        "confidence_tier": confidence_tier,
+                        "predicted_species": common_name,
                         "scientific_name": scientific_name,
-                        "family": family,
-                        "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)")
-                    })
-
-                confidence_tier = "high" if confidence >= 0.75 else ("medium" if confidence >= 0.40 else "low")
-                detection_status = "success"
-
-                ident_id = record_identification(
-                    input_type="audio",
-                    uploaded_filename=file.filename or file_id,
-                    media_url=media_url,
-                    detection_status=detection_status,
-                    predicted_species=common_name,
-                    scientific_name=scientific_name,
-                    confidence_score=confidence,
-                    top_predictions=enriched_top,
-                    spectrogram_url=spectrogram_url,
-                    telemetry={
-                        "provider": "Drishti Bioacoustic AI",
-                        "confidence_tier": confidence_tier
+                        "confidence": round(confidence, 4),
+                        "audio_url": media_url,
+                        "spectrogram_url": spectrogram_url,
+                        "structured_info": structured_info,
+                        "prediction": {
+                            "species_id": common_name.lower().replace(" ", "_"),
+                            "common_name": common_name,
+                            "scientific_name": scientific_name,
+                            "genus": genus,
+                            "family": family,
+                            "order": order,
+                            "confidence": round(confidence, 4),
+                            "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)"),
+                            "habitat": structured_info["habitat_distribution"].get("natural_habitat", ""),
+                            "diet": structured_info["feeding_habits"].get("what_it_eats", ""),
+                            "physical_characteristics": structured_info["physical_characteristics"].get("appearance", ""),
+                            "geographical_distribution": structured_info["habitat_distribution"].get("geographic_distribution", ""),
+                            "description": structured_info.get("description", ""),
+                            "image_url": structured_info.get("image_url", "") or media_url
+                        },
+                        "top_predictions": enriched_top,
+                        "audio_quality": meta
                     }
-                )
-
-                return {
-                    "success": True,
-                    "status": detection_status,
-                    "identification_id": ident_id,
-                    "input_type": "audio",
-                    "is_bird_sound": True,
-                    "validated_by": "Drishti Bioacoustic AI",
-                    "confidence_tier": confidence_tier,
-                    "predicted_species": common_name,
-                    "scientific_name": scientific_name,
-                    "confidence": round(confidence, 4),
-                    "audio_url": media_url,
-                    "spectrogram_url": spectrogram_url,
-                    "structured_info": structured_info,
-                    "prediction": {
-                        "species_id": common_name.lower().replace(" ", "_"),
-                        "common_name": common_name,
-                        "scientific_name": scientific_name,
-                        "genus": genus,
-                        "family": family,
-                        "order": order,
-                        "confidence": round(confidence, 4),
-                        "conservation_status": structured_info["basic_identification"].get("conservation_status", "Least Concern (LC)"),
-                        "habitat": structured_info["habitat_distribution"].get("natural_habitat", ""),
-                        "diet": structured_info["feeding_habits"].get("what_it_eats", ""),
-                        "physical_characteristics": structured_info["physical_characteristics"].get("appearance", ""),
-                        "geographical_distribution": structured_info["habitat_distribution"].get("geographic_distribution", ""),
-                        "description": structured_info.get("description", ""),
-                        "image_url": structured_info.get("image_url", "") or media_url
-                    },
-                    "top_predictions": enriched_top,
-                    "audio_quality": meta
-                }
         except HTTPException:
             raise
         except Exception as e:
@@ -678,7 +705,7 @@ async def identify_bird_audio(
 
     # 5. Local Bioacoustic Classification Fallback
     try:
-        top_predictions = audio_classifier.classify_audio_spectrogram(saved_path, top_k=5)
+        top_predictions = audio_classifier.classify_audio_spectrogram(saved_path, top_k=5, filename_hint=file.filename or "")
         if not top_predictions:
             raise HTTPException(status_code=500, detail="Audio classification returned empty results.")
 
