@@ -218,7 +218,10 @@ export default function IdentifyBird({
         setErrorMessage(msg.startsWith('Invalid Format') ? msg : `Invalid Format: ${msg}`);
       } else if (msg.toLowerCase().includes('different bird') || msg.toLowerCase().includes('multiple different') || msg.toLowerCase().includes('invalid image')) {
         setErrorMessage(msg.startsWith('Invalid Image') ? msg : `Invalid Image: ${msg}`);
-      } else if (msg.toLowerCase().includes('no bird') || msg.toLowerCase().includes('sound') || msg.toLowerCase().includes('vocalization') || msg.toLowerCase().includes('silent') || msg.toLowerCase().includes('invalid input')) {
+      } else if (activeTab === 'audio' || msg.toLowerCase().includes('invalid audio') || msg.toLowerCase().includes('vocalization') || msg.toLowerCase().includes('sound') || msg.toLowerCase().includes('silent')) {
+        const cleanMsg = msg.replace(/^(Invalid Input|Invalid Audio):\s*/i, '');
+        setErrorMessage(`Invalid Audio: ${cleanMsg}`);
+      } else if (msg.toLowerCase().includes('no bird') || msg.toLowerCase().includes('invalid input')) {
         setErrorMessage(msg.startsWith('Invalid Input') ? msg : `Invalid Input: ${msg}`);
       } else {
         setErrorMessage(msg);
@@ -278,6 +281,26 @@ export default function IdentifyBird({
             {/* ERROR ALERT BOX */}
             {errorMessage && (() => {
               const isFormatError = errorMessage.toLowerCase().includes('format') || errorMessage.toLowerCase().includes('unsupported') || errorMessage.toLowerCase().includes('exceeds maximum');
+              const isInvalidAudio = errorMessage.toLowerCase().includes('invalid audio') || (activeTab === 'audio' && !isFormatError);
+              const isInvalidImage = errorMessage.toLowerCase().includes('invalid image') || (activeTab === 'image' && errorMessage.toLowerCase().includes('different'));
+
+              let badgeText = 'Invalid Input';
+              let titleText = 'Invalid Input';
+
+              if (isFormatError) {
+                badgeText = 'Invalid Format';
+                titleText = activeTab === 'image' ? 'Unsupported Image Format' : 'Unsupported Audio Format';
+              } else if (isInvalidAudio) {
+                badgeText = 'Invalid Audio';
+                titleText = 'Invalid Audio: No Bird Sound Detected';
+              } else if (isInvalidImage) {
+                badgeText = 'Invalid Image';
+                titleText = 'Invalid Image: Multiple Species Detected';
+              } else {
+                badgeText = 'Invalid Input';
+                titleText = 'No Bird Detected in Image';
+              }
+
               return (
                 <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border-2 border-rose-200/90 text-rose-950 flex items-start gap-3.5 animate-fadeIn shadow-xs">
                   <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -286,13 +309,10 @@ export default function IdentifyBird({
                   <div className="space-y-1 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white shadow-2xs">
-                        {isFormatError ? 'Invalid Format' : 'Invalid Input'}
+                        {badgeText}
                       </span>
                       <h4 className="text-sm font-bold text-rose-950">
-                        {isFormatError
-                          ? (activeTab === 'image' ? 'Unsupported Image Format' : 'Unsupported Audio Format')
-                          : (activeTab === 'image' ? 'No Bird Detected in Image' : 'No Bird Sound Detected in Audio')
-                        }
+                        {titleText}
                       </h4>
                     </div>
                     <p className="text-xs sm:text-sm text-rose-900 leading-relaxed font-semibold">
@@ -305,8 +325,8 @@ export default function IdentifyBird({
                             : 'Supported formats: WAV, MP3, FLAC, M4A, OGG (Max 25MB, up to 3 mins). Please upload a valid audio recording.'
                           )
                         : (activeTab === 'image'
-                            ? 'Drishti requires a photograph containing a real bird specimen. Uploads of human portraits, vehicles, household items, or non-avian subjects are rejected as invalid input.'
-                            : 'Drishti requires an audio recording containing authentic bird calls, songs, or chirps. Human speech, traffic noise, music, or silent clips are rejected as invalid input.'
+                            ? 'Drishti requires a photograph containing a real bird specimen. Uploads of human portraits, vehicles, household items, or non-avian subjects are rejected as invalid image.'
+                            : 'Drishti requires an audio recording containing authentic bird calls, songs, chirps, or vocalizations. Human speech, traffic noise, music, or silent clips are rejected as invalid audio.'
                           )
                       }
                     </p>

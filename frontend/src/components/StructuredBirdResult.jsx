@@ -278,22 +278,34 @@ export default function StructuredBirdResult({
             </p>
           </div>
 
-          {/* Confidence Score Pill */}
-          <div className="flex items-center gap-4 bg-slate-50 border border-slate-200/80 rounded-2xl p-4 sm:px-6 flex-shrink-0">
-            <div className="text-right">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Confidence
-              </span>
-              <span className="text-3xl font-black text-slate-900">
-                {confidencePct}
-              </span>
-              <span className="text-[11px] font-semibold text-emerald-600 block">
-                {confidenceScore >= 0.75 ? 'High Certainty' : (confidenceScore >= 0.40 ? 'Moderate' : 'Low Confidence')}
-              </span>
+          {/* Confidence Score Pill & New Analysis Button */}
+          <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
+            <div className="flex items-center gap-4 bg-slate-50 border border-slate-200/80 rounded-2xl p-4 sm:px-6">
+              <div className="text-right">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Confidence
+                </span>
+                <span className="text-3xl font-black text-slate-900">
+                  {confidencePct}
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-600 block">
+                  {confidenceScore >= 0.75 ? 'High Certainty' : (confidenceScore >= 0.40 ? 'Moderate' : 'Low Confidence')}
+                </span>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-600/20">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-600/20">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
+
+            <button
+              type="button"
+              onClick={onReset}
+              className="flex items-center justify-center gap-2 px-5 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              title="Start a new bird species analysis"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>New Analysis</span>
+            </button>
           </div>
         </div>
 
@@ -302,40 +314,52 @@ export default function StructuredBirdResult({
           {!isAudio ? (
             /* IMAGE DISPLAY */
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                   Uploaded Specimen Photograph
                 </span>
-                {result.gradcam_url && (
-                  <div className="inline-flex p-1 bg-slate-100 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('original')}
-                      className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                        viewMode === 'original' 
-                          ? 'bg-white text-slate-900 shadow-xs' 
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Original Photo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('gradcam')}
-                      className={`px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                        viewMode === 'gradcam' 
-                          ? 'bg-emerald-600 text-white shadow-xs' 
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Grad-CAM Heatmap</span>
-                    </button>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onReset}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-200 transition-all shadow-2xs"
+                    title="Upload or analyze another bird image"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>New Analysis</span>
+                  </button>
+
+                  {result.gradcam_url && (
+                    <div className="inline-flex p-1 bg-slate-100 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('original')}
+                        className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                          viewMode === 'original' 
+                            ? 'bg-white text-slate-900 shadow-xs' 
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Original Photo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('gradcam')}
+                        className={`px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                          viewMode === 'gradcam' 
+                            ? 'bg-emerald-600 text-white shadow-xs' 
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>Grad-CAM Heatmap</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-200/80 shadow-inner flex items-center justify-center min-h-[300px] max-h-[460px]">
+              <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-200/80 shadow-inner flex items-center justify-center min-h-[300px] max-h-[460px] group">
                 {imageSrc ? (
                   <img
                     src={imageSrc}
@@ -348,6 +372,17 @@ export default function StructuredBirdResult({
                     <span>Specimen photograph</span>
                   </div>
                 )}
+
+                {/* Floating "New Analysis" button directly on top of the image */}
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-emerald-600 text-white text-xs font-bold backdrop-blur-md border border-white/20 transition-all shadow-md hover:scale-105 active:scale-95"
+                  title="Start a new bird analysis"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>New Analysis</span>
+                </button>
 
                 {viewMode === 'gradcam' && (
                   <div className="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur-md text-emerald-400 border border-emerald-500/30 text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5">
@@ -765,10 +800,11 @@ export default function StructuredBirdResult({
           <button
             type="button"
             onClick={onReset}
-            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-all"
+            className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            title="Start a new bird species analysis"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Identify Another {isAudio ? 'Recording' : 'Image'}</span>
+            <span>New Analysis</span>
           </button>
 
           <button
