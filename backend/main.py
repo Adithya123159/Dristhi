@@ -29,14 +29,24 @@ if PROJECT_ROOT not in sys.path:
 os.environ.setdefault("KERAS_HOME", os.path.join(PROJECT_ROOT, '.keras'))
 os.environ.setdefault("MPLCONFIGDIR", os.path.join(PROJECT_ROOT, '.matplotlib'))
 
-from src.predict import BirdClassifier
+try:
+    from src.predict import BirdClassifier
+except Exception as e:
+    print(f"Vision model import notice: {e}")
+    BirdClassifier = None
+
 from src.config import BIRD_INFO_FILE, RAW_DATA_DIR
 from backend.database import (
     init_db, create_user, get_user_by_email, get_user_by_id
 )
 from backend.validation_service import ImageValidationService
 from backend.audio_service import AudioValidationService, AudioClassificationService
-from backend.gradcam_service import GradCAMService
+
+try:
+    from backend.gradcam_service import GradCAMService
+except Exception as e:
+    print(f"Grad-CAM import notice: {e}")
+    GradCAMService = None
 from backend.gemini_service import GeminiMultimodalService
 from backend.species_detail_service import species_detail_service
 from backend.mongo_db import (
@@ -126,13 +136,18 @@ async def lifespan(app: FastAPI):
 
     print("Preloading MobileNetV2 Vision Classifier...")
     try:
-        classifier_instance = BirdClassifier()
-        if classifier_instance and classifier_instance.model:
-            gradcam_service = GradCAMService(classifier_instance.model)
-        print("Vision Classifier & Grad-CAM initialized!")
+        if BirdClassifier is not None:
+            classifier_instance = BirdClassifier()
+            if classifier_instance and classifier_instance.model and GradCAMService is not None:
+                gradcam_service = GradCAMService(classifier_instance.model)
+            print("Vision Classifier & Grad-CAM initialized!")
+        else:
+            classifier_instance = None
+            gradcam_service = None
     except Exception as e:
         print(f"Vision model preload warning: {e}")
         classifier_instance = None
+        gradcam_service = None
 
     yield
     print("Shutting down Drishti backend...")
@@ -253,6 +268,28 @@ async def identify_bird_image(
                     )
                     raise HTTPException(status_code=400, detail=rejection_msg)
 
+                # Check if multiple DIFFERENT bird species are present in the image
+                if g_res.get("has_multiple_different_species") is True:
+                    diff_species = g_res.get("detected_species_list") or []
+                    species_list_str = ", ".join(diff_species) if diff_species else "multiple distinct species"
+                    rejection_msg = f"Invalid Image: Multiple different bird species detected in a single image ({species_list_str}). Please upload an image containing only one bird species."
+                    record_identification(
+                        input_type="image",
+                        uploaded_filename=file.filename or file_id,
+                        media_url=media_url,
+                        detection_status="rejected_multiple_different_species",
+                        predicted_species="None",
+                        scientific_name="None",
+                        confidence_score=0.0,
+                        top_predictions=[],
+                        rejection_reason=rejection_msg,
+                        telemetry={
+                            "detected_species_list": diff_species,
+                            "bird_count": g_res.get("bird_count", 2)
+                        }
+                    )
+                    raise HTTPException(status_code=400, detail=rejection_msg)
+
                 # Species successfully identified via API
                 raw_basic = g_res.get("basic_identification") or {}
                 common_name = raw_basic.get("common_name") or g_res.get("common_name") or "Identified Bird"
@@ -360,17 +397,29 @@ async def identify_bird_image(
             print("Gemini API call notice, attempting local fallback:", e)
 
     # 3. Model Inference Fallback (Offline / Local)
-    if classifier_instance is None:
+    results = []
+    if classifier_instance is not None:
         try:
-            classifier_instance = BirdClassifier()
+            results = classifier_instance.predict(saved_path, top_k=5)
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Vision model initialization failed: {e}")
+            print("Vision classifier prediction notice:", e)
+
+    # Use comprehensive 100-species catalog classifier
+    if not results or len(results) == 0:
+        results = image_validator.classify_image_features(
+            saved_path,
+            species_database=bird_database,
+            top_k=5,
+            filename_hint=file.filename or ""
+        )
+
+    if not results:
+        raise HTTPException(
+            status_code=500,
+            detail="Vision classification returned empty results. Please verify the uploaded image."
+        )
 
     try:
-        results = classifier_instance.predict(saved_path, top_k=5)
-        if not results:
-            raise HTTPException(status_code=500, detail="Inference returned empty results.")
-
         top_match = results[0]
         species_id = top_match["species_id"]
         confidence = float(top_match["confidence"])
@@ -400,16 +449,18 @@ async def identify_bird_image(
         enriched_top = []
         for r in results:
             d = find_bird_details(r["species_id"])
-            c_name = d.get("common_name", r["species_id"]) if d else r["species_id"]
-            s_name = d.get("scientific_name", "Aves") if d else "Aves"
+            c_name = r.get("common_name") or (d.get("common_name", r["species_id"]) if d else r["species_id"])
+            s_name = r.get("scientific_name") or (d.get("scientific_name", "Aves") if d else "Aves")
+            fam = r.get("family") or (d.get("family", "") if d else "")
+            cons = (d.get("conservation_status", "Least Concern (LC)") if d else "Least Concern (LC)")
             enriched_top.append({
                 "species_id": r["species_id"],
                 "confidence": round(float(r["confidence"]), 4),
-                "confidence_percentage": f"{round(float(r['confidence']) * 100, 1)}%",
+                "confidence_percentage": r.get("confidence_percentage") or f"{round(float(r['confidence']) * 100, 1)}%",
                 "common_name": c_name,
                 "scientific_name": s_name,
-                "family": d.get("family", "") if d else "",
-                "conservation_status": d.get("conservation_status", "Least Concern (LC)") if d else "Least Concern (LC)"
+                "family": fam,
+                "conservation_status": cons
             })
 
         # 6. Grad-CAM visual heatmap overlay

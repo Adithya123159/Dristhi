@@ -58,14 +58,30 @@ class GeminiMultimodalService:
             return False, {"error": f"Failed to read image file: {e}"}
 
         prompt = (
-            "You are an expert ornithologist and senior avian taxonomist specializing in South Asian and global avifauna.\n"
+            "You are a world-class ornithologist and global avian taxonomist possessing comprehensive expertise across all 10,000+ avian species worldwide.\n"
             "Analyze this uploaded bird photograph with rigorous scientific precision:\n\n"
-            "STEP 1: STRICT BIRD VALIDATION\n"
+            "CRITICAL MANDATE — UNIVERSAL GLOBAL COVERAGE (NOT LIMITED TO 6-8 CATEGORIES):\n"
+            "- You are NOT restricted to any small subset, region, or narrow category of birds.\n"
+            "- You can and MUST identify ANY bird species from across the entire globe: whether it is a songbird, passerine, raptor, owl, parrot, waterfowl, seabird, wader, gamebird, hummingbird, toucan, penguin, ratite, or exotic species from Asia, Africa, the Americas, Europe, Australia, Oceania, or Antarctica.\n"
+            "- Identify the EXACT biological species (common name and scientific name binomial) with maximum taxonomic precision.\n\n"
+            "STEP 1: STRICT BIRD VALIDATION & MULTI-SPECIES DETECTION\n"
             "- Set is_bird to true ONLY if the image depicts a real bird (wild, captive, perched, or in flight).\n"
             "- If the image depicts a human/portrait, dog, cat, car, vehicle, phone, building, furniture, landscape without birds, "
             "or ANY non-bird object, you MUST set is_bird to false and describe the non-bird subject in 'detected_object' (e.g. 'sports car', 'person portrait', 'golden retriever').\n\n"
+            "- MULTI-BIRD & MULTI-SPECIES RULES (CRITICAL REQUIREMENT):\n"
+            "  * Count the number of birds visible in the image and populate 'bird_count'.\n"
+            "  * List every distinct bird species recognized in the image in 'detected_species_list' (e.g. ['Indian Peafowl'] or ['House Crow', 'Rock Pigeon']).\n"
+            "  * RULE 1 - MULTIPLE BIRDS OF SAME SPECIES/CATEGORY:\n"
+            "    If there are multiple birds in the image belonging to the SAME species or category (for example, a pair of peafowls, a flock of flamingos, or multiple sparrows of the same kind):\n"
+            "    - Set 'has_multiple_different_species' to false.\n"
+            "    - Return ONLY ONE single species name and biological profile in 'basic_identification' representing this bird category.\n"
+            "  * RULE 2 - DIFFERENT BIRDS IN ONE IMAGE:\n"
+            "    If the image contains TWO OR MORE DIFFERENT bird species (for example, a crow and a pigeon together, an eagle and a duck, or any mixed-species group):\n"
+            "    - YOU MUST SET 'has_multiple_different_species' to true!\n"
+            "    - List all distinct detected bird species in 'detected_species_list' (e.g. ['House Crow', 'Rock Pigeon']).\n"
+            "    - Set 'rejection_reason' to 'Multiple different bird species detected in a single image'.\n\n"
             "STEP 2: COMPREHENSIVE SPECIES BIOLOGICAL PROFILE\n"
-            "If is_bird is true, identify the species accurately and generate an authentic, species-specific biological profile conforming strictly to eBird, Cornell Lab of Ornithology, and IUCN Red List standards.\n\n"
+            "If is_bird is true and has_multiple_different_species is false, identify the species accurately and generate an authentic, species-specific biological profile conforming strictly to eBird, Cornell Lab of Ornithology, and IUCN Red List standards.\n\n"
             "Taxonomy Requirements:\n"
             "- Genus: Specific taxonomic genus (e.g. 'Pavo', 'Eudynamys', 'Passer').\n"
             "- Family: Valid taxonomic family (e.g. 'Phasianidae', 'Cuculidae', 'Passeridae').\n"
@@ -88,6 +104,10 @@ class GeminiMultimodalService:
             "{\n"
             '  "is_bird": true,\n'
             '  "detected_object": null,\n'
+            '  "bird_count": 1,\n'
+            '  "has_multiple_different_species": false,\n'
+            '  "detected_species_list": ["Indian Peafowl"],\n'
+            '  "rejection_reason": null,\n'
             '  "basic_identification": {\n'
             '    "common_name": "Indian Peafowl",\n'
             '    "scientific_name": "Pavo cristatus",\n'

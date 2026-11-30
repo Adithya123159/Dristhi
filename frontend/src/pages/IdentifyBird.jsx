@@ -216,6 +216,8 @@ export default function IdentifyBird({
       // Provide clean user-facing error message matching specifications
       if (msg.toLowerCase().includes('format') || msg.toLowerCase().includes('unsupported') || msg.toLowerCase().includes('exceeds maximum')) {
         setErrorMessage(msg.startsWith('Invalid Format') ? msg : `Invalid Format: ${msg}`);
+      } else if (msg.toLowerCase().includes('different bird') || msg.toLowerCase().includes('multiple different') || msg.toLowerCase().includes('invalid image')) {
+        setErrorMessage(msg.startsWith('Invalid Image') ? msg : `Invalid Image: ${msg}`);
       } else if (msg.toLowerCase().includes('no bird') || msg.toLowerCase().includes('sound') || msg.toLowerCase().includes('vocalization') || msg.toLowerCase().includes('silent') || msg.toLowerCase().includes('invalid input')) {
         setErrorMessage(msg.startsWith('Invalid Input') ? msg : `Invalid Input: ${msg}`);
       } else {
