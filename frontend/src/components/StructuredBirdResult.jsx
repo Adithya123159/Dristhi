@@ -14,6 +14,7 @@ import {
   Fingerprint,
   Layers,
   ChevronRight,
+  ChevronLeft,
   ExternalLink,
   ShieldCheck,
   CheckCircle2,
@@ -162,6 +163,8 @@ export default function StructuredBirdResult({
 }) {
   const [viewMode, setViewMode] = useState('original'); // 'original' | 'gradcam'
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [activeSectionPage, setActiveSectionPage] = useState(0); // 0: Physical, 1: Habitat, 2: Feeding, 3: Behaviour, 4: Interesting
+  const [profileViewMode, setProfileViewMode] = useState('pages'); // 'pages' | 'all'
   const audioRef = useRef(null);
 
   if (!result) return null;
@@ -462,45 +465,45 @@ export default function StructuredBirdResult({
         </div>
 
         {/* BASIC IDENTIFICATION */}
-        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Fingerprint className="w-4 h-4" />
+        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-sm space-y-5">
+          <div className="flex items-center gap-3 text-emerald-800 font-black text-xl sm:text-2xl">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100/80 text-emerald-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+              <Fingerprint className="w-5 h-5" />
             </div>
             <span>Basic Identification</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pt-1">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Common Name</span>
-              <span className="text-sm font-bold text-slate-900 block">{commonName}</span>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Common Name</span>
+              <span className="text-xl sm:text-2xl font-black text-slate-900 block tracking-tight">{commonName}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Scientific Name</span>
-              <span className="text-sm font-bold font-serif italic text-emerald-800 block">{scientificName}</span>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Scientific Name</span>
+              <span className="text-xl sm:text-2xl font-bold font-serif italic text-emerald-800 block tracking-tight">{scientificName}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Genus</span>
-              <span className="text-sm font-bold font-serif italic text-emerald-900 block">{genus}</span>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Genus</span>
+              <span className="text-lg sm:text-xl font-bold font-serif italic text-emerald-900 block">{genus}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Family</span>
-              <span className="text-sm font-semibold text-slate-900 block">{family}</span>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Family</span>
+              <span className="text-lg sm:text-xl font-bold text-slate-900 block">{family}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Order</span>
-              <span className="text-sm font-semibold text-slate-900 block">{order}</span>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Order</span>
+              <span className="text-lg sm:text-xl font-bold text-slate-900 block">{order}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Identification Confidence</span>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-sm font-bold text-slate-900">{confidencePct}</span>
-                <div className="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">Identification Confidence</span>
+              <div className="flex items-center gap-3 mt-1">
+                <span className="text-xl sm:text-2xl font-black text-slate-900">{confidencePct}</span>
+                <div className="flex-1 bg-slate-200 h-3 rounded-full overflow-hidden">
                   <div 
                     className="bg-emerald-500 h-full rounded-full transition-all"
                     style={{ width: `${Math.min(100, Math.max(10, confidenceScore * 100))}%` }}
@@ -509,228 +512,517 @@ export default function StructuredBirdResult({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 sm:col-span-2 xl:col-span-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">IUCN Conservation Status</span>
-              <div className="pt-0.5"><ConservationBadge status={conservationStatus} /></div>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5 shadow-2xs sm:col-span-2 xl:col-span-2 hover:border-emerald-200 transition-colors">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">IUCN Conservation Status</span>
+              <div className="pt-1"><ConservationBadge status={conservationStatus} /></div>
             </div>
           </div>
         </div>
 
-        {/* PHYSICAL CHARACTERISTICS */}
-        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Feather className="w-4 h-4" />
+        {/* ─── MULTI-PAGE SECTION NAVIGATOR & TABS ─── */}
+        <div className="space-y-4 pt-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 bg-slate-100/90 rounded-2xl border border-slate-200/90">
+            {/* Horizontal Scrollable Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto p-1 scrollbar-none flex-1">
+              {[
+                { id: 'physical', idx: 0, label: 'Physical Features', icon: Feather },
+                { id: 'habitat', idx: 1, label: 'Habitat & Range', icon: Compass },
+                { id: 'feeding', idx: 2, label: 'Feeding Habits', icon: Utensils },
+                { id: 'behaviour', idx: 3, label: 'Behaviour & Lifestyle', icon: Activity },
+                { id: 'novelty', idx: 4, label: 'Interesting Facts', icon: Sparkles }
+              ].map((tab) => {
+                const TabIcon = tab.icon;
+                const isCurrent = profileViewMode === 'pages' && activeSectionPage === tab.idx;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSectionPage(tab.idx);
+                      setProfileViewMode('pages');
+                    }}
+                    className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap flex-shrink-0 ${
+                      isCurrent
+                        ? 'bg-emerald-600 text-white shadow-xs scale-[1.02]'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                    }`}
+                  >
+                    <TabIcon className={`w-4 h-4 ${isCurrent ? 'text-white' : 'text-slate-400'}`} />
+                    <span>Page {tab.idx + 1}: {tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
-            <span>Physical Characteristics</span>
+
+            {/* View Mode Toggle Button */}
+            <div className="inline-flex items-center p-1 bg-white rounded-xl border border-slate-200 flex-shrink-0 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setProfileViewMode('pages')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  profileViewMode === 'pages'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Page View ({activeSectionPage + 1}/5)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfileViewMode('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  profileViewMode === 'all'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                View All
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">General Appearance</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {physical.appearance || 'Information unavailable'}
-              </p>
+          {/* Page Progress Indicator */}
+          {profileViewMode === 'pages' && (
+            <div className="flex items-center justify-between px-2 text-xs font-bold text-slate-500">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-black">
+                  PAGE {activeSectionPage + 1} OF 5
+                </span>
+                <span className="hidden sm:inline text-slate-700 font-bold">
+                  {activeSectionPage === 0 && 'Physical Characteristics & Morphology'}
+                  {activeSectionPage === 1 && 'Habitat & Geographic Distribution'}
+                  {activeSectionPage === 2 && 'Feeding Habits & Diet'}
+                  {activeSectionPage === 3 && 'Behaviour & Lifestyle Patterns'}
+                  {activeSectionPage === 4 && 'Interesting Facts & Ecological Adaptations'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activeSectionPage === 0}
+                  onClick={() => setActiveSectionPage((prev) => Math.max(0, prev - 1))}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-all text-xs font-bold shadow-2xs"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Previous Page</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={activeSectionPage === 4}
+                  onClick={() => setActiveSectionPage((prev) => Math.min(4, prev + 1))}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-all text-xs font-bold shadow-2xs"
+                >
+                  <span>Next Page</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ─── DIFFERENT PAGES / SECTION VIEWS ─── */}
+
+        {/* PAGE 1: PHYSICAL CHARACTERISTICS */}
+        {(profileViewMode === 'all' || activeSectionPage === 0) && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-sm space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3 text-emerald-800 font-black text-xl sm:text-2xl">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100/80 text-emerald-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                  <Feather className="w-5 h-5" />
+                </div>
+                <span>Physical Characteristics & Morphology</span>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                Page 1 of 5
+              </span>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Colour & Distinctive Features</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {physical.colour_features || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-3">
-              <div>
-                <span className="text-xs font-bold text-slate-700 block">Size & Morphometrics</span>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-0.5">
-                  {physical.size_characteristics || 'Information unavailable'}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-emerald-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>General Appearance</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {physical.appearance || 'Information unavailable'}
                 </p>
               </div>
 
-              <div className="pt-2.5 border-t border-slate-200/80 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                  <Clock className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                  <span>Living Period (Lifespan & Longevity)</span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {lifespanData.text}
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-emerald-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Colour & Distinctive Features</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {physical.colour_features || 'Information unavailable'}
                 </p>
-                <div className="flex flex-wrap gap-2 pt-0.5">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/80 text-emerald-900 border border-emerald-200">
-                    <span className="text-slate-500 font-semibold">Average:</span>
-                    <span>{lifespanData.avg}</span>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-4 shadow-2xs hover:border-emerald-200 transition-colors">
+                <div>
+                  <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>Size & Morphometrics</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100/80 text-teal-900 border border-teal-200">
-                    <span className="text-slate-500 font-semibold">Maximum:</span>
-                    <span>{lifespanData.max}</span>
-                  </span>
+                  <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal mt-1">
+                    {physical.size_characteristics || 'Information unavailable'}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200/80 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-emerald-800">
+                    <Clock className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <span>Living Period (Lifespan & Longevity)</span>
+                  </div>
+                  <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                    {lifespanData.text}
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100/90 text-emerald-900 border border-emerald-200">
+                      <span className="text-slate-500 font-semibold">Average:</span>
+                      <span>{lifespanData.avg}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-teal-100/90 text-teal-900 border border-teal-200">
+                      <span className="text-slate-500 font-semibold">Maximum:</span>
+                      <span>{lifespanData.max}</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
+
+            {/* Page Footer Navigation */}
+            {profileViewMode === 'pages' && (
+              <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+                <span className="text-xs text-slate-500 font-bold">1 of 5 Pages</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(1)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+                >
+                  <span>Next: Habitat & Range</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
-        {/* HABITAT AND DISTRIBUTION */}
-        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Compass className="w-4 h-4" />
-            </div>
-            <span>Habitat and Distribution</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Natural Habitat</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {habitat.natural_habitat || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Geographic Distribution</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {habitat.geographic_distribution || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Commonly Found Environments</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {habitat.common_environments || 'Information unavailable'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* FEEDING HABITS */}
-        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Utensils className="w-4 h-4" />
-            </div>
-            <span>Feeding Habits</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Primary Diet</span>
-              <p className="text-xs sm:text-sm font-semibold text-emerald-800 leading-relaxed">
-                {feeding.primary_diet || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">What the Bird Eats</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {feeding.what_it_eats || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Feeding Behaviour</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {feeding.feeding_behaviour || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Hunting / Foraging Habits</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {feeding.hunting_habits || 'Information unavailable'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* BEHAVIOUR AND LIFESTYLE */}
-        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Activity className="w-4 h-4" />
-            </div>
-            <span>Behaviour and Lifestyle</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">General Behaviour</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {behaviour.general_behaviour || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Social Behaviour</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {behaviour.social_behaviour || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Nesting Habits</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {behaviour.nesting_habits || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 block">Breeding Behaviour</span>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {behaviour.breeding_behaviour || 'Information unavailable'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* INTERESTING INFORMATION / NOVELTY */}
-        <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/70 border border-emerald-200/80 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-800 font-bold text-base sm:text-lg">
-            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <span>Interesting Information & Ecological Novelty</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div className="p-4 rounded-xl bg-white border border-emerald-100 shadow-2xs space-y-1.5">
-              <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                <span>Unique Characteristics</span>
+        {/* PAGE 2: HABITAT AND DISTRIBUTION */}
+        {(profileViewMode === 'all' || activeSectionPage === 1) && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-sm space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3 text-emerald-800 font-black text-xl sm:text-2xl">
+                <div className="w-10 h-10 rounded-2xl bg-teal-100/80 text-teal-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                  <Compass className="w-5 h-5" />
+                </div>
+                <span>Habitat and Geographic Distribution</span>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                Page 2 of 5
               </span>
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {novelty.unique_characteristics || 'Information unavailable'}
-              </p>
             </div>
 
-            <div className="p-4 rounded-xl bg-white border border-emerald-100 shadow-2xs space-y-1.5">
-              <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                <span>Special Adaptations</span>
-              </span>
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {novelty.special_adaptations || 'Information unavailable'}
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-teal-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-teal-500" />
+                  <span>Natural Habitat</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {habitat.natural_habitat || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-teal-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-teal-500" />
+                  <span>Geographic Distribution</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {habitat.geographic_distribution || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-teal-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-teal-500" />
+                  <span>Commonly Found Environments</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {habitat.common_environments || 'Information unavailable'}
+                </p>
+              </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-white border border-emerald-100 shadow-2xs space-y-1.5">
-              <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                <span>Ecological Importance</span>
-              </span>
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {novelty.ecological_importance || 'Information unavailable'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white border border-emerald-100 shadow-2xs space-y-1.5">
-              <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                <span>Rare / Lesser-Known Facts</span>
-              </span>
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {novelty.rare_facts || 'Information unavailable'}
-              </p>
-            </div>
+            {/* Page Footer Navigation */}
+            {profileViewMode === 'pages' && (
+              <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(0)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs sm:text-sm transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Back: Physical</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(2)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+                >
+                  <span>Next: Feeding Habits</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
-        </div>
+        )}
+
+        {/* PAGE 3: FEEDING HABITS */}
+        {(profileViewMode === 'all' || activeSectionPage === 2) && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-sm space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3 text-emerald-800 font-black text-xl sm:text-2xl">
+                <div className="w-10 h-10 rounded-2xl bg-amber-100/80 text-amber-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                  <Utensils className="w-5 h-5" />
+                </div>
+                <span>Feeding Habits & Nutritional Ecology</span>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                Page 3 of 5
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-1">
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-amber-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Primary Diet</span>
+                </span>
+                <p className="text-sm sm:text-base font-bold text-emerald-800 leading-relaxed">
+                  {feeding.primary_diet || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-amber-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>What the Bird Eats</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {feeding.what_it_eats || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-amber-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Feeding Behaviour</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {feeding.feeding_behaviour || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-amber-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Hunting / Foraging Habits</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {feeding.hunting_habits || 'Information unavailable'}
+                </p>
+              </div>
+            </div>
+
+            {/* Page Footer Navigation */}
+            {profileViewMode === 'pages' && (
+              <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(1)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs sm:text-sm transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Back: Habitat</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(3)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+                >
+                  <span>Next: Behaviour & Lifestyle</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PAGE 4: BEHAVIOUR AND LIFESTYLE */}
+        {(profileViewMode === 'all' || activeSectionPage === 3) && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-sm space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3 text-emerald-800 font-black text-xl sm:text-2xl">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-100/80 text-indigo-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                  <Activity className="w-5 h-5" />
+                </div>
+                <span>Behaviour, Social Lifestyle & Nesting</span>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                Page 4 of 5
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-1">
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-indigo-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  <span>General Behaviour</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {behaviour.general_behaviour || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-indigo-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  <span>Social Behaviour</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {behaviour.social_behaviour || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-indigo-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  <span>Nesting Habits</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {behaviour.nesting_habits || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2 shadow-2xs hover:border-indigo-200 transition-colors">
+                <span className="text-sm font-bold text-slate-900 block flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  <span>Breeding Behaviour</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {behaviour.breeding_behaviour || 'Information unavailable'}
+                </p>
+              </div>
+            </div>
+
+            {/* Page Footer Navigation */}
+            {profileViewMode === 'pages' && (
+              <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(2)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs sm:text-sm transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Back: Feeding</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(4)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+                >
+                  <span>Next: Interesting Facts</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PAGE 5: INTERESTING INFORMATION / NOVELTY */}
+        {(profileViewMode === 'all' || activeSectionPage === 4) && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/70 border border-emerald-200/80 shadow-sm space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-emerald-100 pb-4">
+              <div className="flex items-center gap-3 text-emerald-900 font-black text-xl sm:text-2xl">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <span>Interesting Information & Ecological Novelty</span>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                Page 5 of 5
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
+              <div className="p-5 rounded-2xl bg-white border border-emerald-100 shadow-2xs space-y-2 hover:border-emerald-300 transition-colors">
+                <span className="text-sm font-bold text-emerald-900 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Unique Characteristics</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {novelty.unique_characteristics || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-white border border-emerald-100 shadow-2xs space-y-2 hover:border-emerald-300 transition-colors">
+                <span className="text-sm font-bold text-emerald-900 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Special Adaptations</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {novelty.special_adaptations || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-white border border-emerald-100 shadow-2xs space-y-2 hover:border-emerald-300 transition-colors">
+                <span className="text-sm font-bold text-emerald-900 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Ecological Importance</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {novelty.ecological_importance || 'Information unavailable'}
+                </p>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-white border border-emerald-100 shadow-2xs space-y-2 hover:border-emerald-300 transition-colors">
+                <span className="text-sm font-bold text-emerald-900 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Rare / Lesser-Known Facts</span>
+                </span>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                  {novelty.rare_facts || 'Information unavailable'}
+                </p>
+              </div>
+            </div>
+
+            {/* Page Footer Navigation */}
+            {profileViewMode === 'pages' && (
+              <div className="flex items-center justify-between pt-6 border-t border-emerald-100">
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(3)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs sm:text-sm transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Back: Behaviour</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionPage(0)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+                >
+                  <span>Restart: Page 1</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* SCIENTIFIC SOURCES & VERIFICATION FOOTER */}
         {sources && sources.length > 0 && (
