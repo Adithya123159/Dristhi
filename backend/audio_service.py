@@ -1,5 +1,6 @@
 import os
 import json
+import wave
 import numpy as np
 import librosa
 import soundfile as sf
@@ -7,6 +8,74 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from typing import Tuple, Dict, Any, List, Optional
+
+
+def _load_audio_safe(file_path: str, target_sr: int = 22050) -> Tuple[np.ndarray, int]:
+    """
+    Loads audio cleanly using librosa, falling back to soundfile/wave + NumPy resampling
+    if scipy signal/ndimage DLLs are blocked by OS policy.
+    """
+    try:
+        y, sr = librosa.load(file_path, sr=target_sr, mono=True)
+        return y.astype(np.float32), int(sr)
+    except Exception:
+        pass
+
+    try:
+        data, orig_sr = sf.read(file_path, dtype='float32', always_2d=True)
+        y = np.mean(data, axis=1).astype(np.float32)
+    except Exception:
+        with wave.open(file_path, 'rb') as wf:
+            orig_sr = wf.getframerate()
+            n_channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            frames = wf.readframes(wf.getnframes())
+            dtype = np.int16 if sampwidth == 2 else (np.uint8 if sampwidth == 1 else np.int32)
+            raw = np.frombuffer(frames, dtype=dtype).astype(np.float32)
+            if sampwidth == 2:
+                raw /= 32768.0
+            elif sampwidth == 1:
+                raw = (raw - 128.0) / 128.0
+            elif sampwidth == 4:
+                raw /= 2147483648.0
+            if n_channels > 1:
+                raw = raw.reshape(-1, n_channels).mean(axis=1)
+            y = raw
+
+    if orig_sr != target_sr and len(y) > 1:
+        new_len = max(1, int(round(len(y) * float(target_sr) / float(orig_sr))))
+        x_old = np.linspace(0.0, 1.0, len(y), endpoint=False)
+        x_new = np.linspace(0.0, 1.0, new_len, endpoint=False)
+        y = np.interp(x_new, x_old, y).astype(np.float32)
+
+    return y, target_sr
+
+
+def _compute_stft_numpy(y: np.ndarray, sr: int, n_fft: int = 2048, hop_length: int = 512) -> Tuple[np.ndarray, np.ndarray]:
+    """Computes STFT magnitude matrix and frequency bins using pure NumPy."""
+    if len(y) < n_fft:
+        y = np.pad(y, (0, n_fft - len(y)))
+    n_frames = 1 + (len(y) - n_fft) // hop_length
+    window = np.hanning(n_fft).astype(np.float32)[:, None]
+    indices = (np.arange(n_fft)[:, None] + np.arange(n_frames)[None, :] * hop_length)
+    frames = y[indices] * window
+    D = np.abs(np.fft.rfft(frames, axis=0))
+    freqs = np.fft.rfftfreq(n_fft, d=1.0 / sr)
+    return D, freqs
+
+
+def _compute_rms_safe(y: np.ndarray, frame_length: int = 2048, hop_length: int = 512) -> np.ndarray:
+    """Computes frame-wise RMS energy using librosa with pure-NumPy fallback."""
+    try:
+        return librosa.feature.rms(y=y, frame_length=frame_length, hop_length=hop_length)[0]
+    except Exception:
+        if len(y) < frame_length:
+            return np.array([float(np.sqrt(np.mean(y ** 2)))], dtype=np.float32)
+        n_frames = 1 + (len(y) - frame_length) // hop_length
+        idx = np.arange(frame_length)[:, None] + np.arange(n_frames)[None, :] * hop_length
+        frames = y[idx]
+        return np.sqrt(np.mean(frames ** 2, axis=0))
+
 
 class AudioValidationService:
     """
@@ -34,9 +103,9 @@ class AudioValidationService:
             return False, f"Invalid Audio: Unsupported audio format ({ext or 'unknown'}). Supported formats: WAV, MP3, FLAC, M4A, OGG.", {}
 
         try:
-            # Load with librosa (resample to 22050 Hz standard bioacoustic rate)
-            y, sr = librosa.load(file_path, sr=22050, mono=True)
-            duration = librosa.get_duration(y=y, sr=sr)
+            # Load with resilient loader (librosa with soundfile/wave + NumPy fallback)
+            y, sr = _load_audio_safe(file_path, target_sr=22050)
+            duration = float(len(y)) / float(sr) if sr > 0 else 0.0
         except Exception as e:
             return False, f"Invalid Audio: Corrupted or unreadable audio recording: {str(e)}", {}
 
@@ -46,7 +115,7 @@ class AudioValidationService:
             return False, f"Invalid Audio: Audio duration exceeds 3 minutes ({duration:.1f}s). Please upload a shorter clip.", {}
 
         # ─── 1. SILENCE & ENERGY CHECK ───
-        rms = librosa.feature.rms(y=y)[0]
+        rms = _compute_rms_safe(y)
         mean_rms = float(np.mean(rms))
         max_rms = float(np.max(rms))
 
@@ -76,20 +145,15 @@ class AudioValidationService:
         - Low frequency rumble (< 300 Hz): Traffic, wind, motor noise
         - Human speech: Concentrated in 250 - 2200 Hz with distinct conversational formant bands
         """
-        # Filename heuristic check for intentional avian recordings
-        norm_fn = (filename or "").lower()
-        has_bird_hint = any(k in norm_fn for k in [
-            "bird", "peacock", "peafowl", "call", "song", "chirp", "tweet", "owl",
-            "koel", "sparrow", "vocal", "sound", "parakeet", "cuckoo", "crow",
-            "eagle", "hawk", "flycatcher", "bulbul", "kingfisher", "pigeon", "dove"
-        ])
+        y, sr = _load_audio_safe(file_path, target_sr=22050)
+        duration = float(len(y)) / float(sr) if sr > 0 else 0.0
 
-        y, sr = librosa.load(file_path, sr=22050, mono=True)
-        duration = librosa.get_duration(y=y, sr=sr)
-
-        # Compute Short-Time Fourier Transform (STFT)
-        D = np.abs(librosa.stft(y, n_fft=2048, hop_length=512))
-        freqs = librosa.fft_frequencies(sr=sr, n_fft=2048)
+        # Compute Short-Time Fourier Transform (STFT) safely (librosa with pure NumPy fallback)
+        try:
+            D = np.abs(librosa.stft(y, n_fft=2048, hop_length=512))
+            freqs = librosa.fft_frequencies(sr=sr, n_fft=2048)
+        except Exception:
+            D, freqs = _compute_stft_numpy(y, sr, n_fft=2048, hop_length=512)
 
         # Frequency energy bands
         low_band_mask = (freqs >= 20) & (freqs < 350)       # Deep monotonic rumble, motor noise
@@ -104,15 +168,23 @@ class AudioValidationService:
         bird_ratio = float(energy_bird / total_energy)
         low_ratio = float(energy_low / total_energy)
 
-        # Spectral features
-        centroid = librosa.feature.spectral_centroid(y=y, sr=sr)[0]
+        # Spectral features with pure NumPy fallback
+        try:
+            centroid = librosa.feature.spectral_centroid(S=D, sr=sr)[0]
+            rolloff = librosa.feature.spectral_rolloff(S=D, sr=sr, roll_percent=0.85)[0]
+            zcr = librosa.feature.zero_crossing_rate(y)[0]
+        except Exception:
+            frame_sums = np.sum(D, axis=0) + 1e-8
+            centroid = np.sum(freqs[:, None] * D, axis=0) / frame_sums
+            cum_energy = np.cumsum(D, axis=0)
+            rolloff_thresh = 0.85 * cum_energy[-1, :]
+            rolloff_idx = np.argmax(cum_energy >= rolloff_thresh[None, :], axis=0)
+            rolloff = freqs[rolloff_idx]
+            zcr = np.array([float(np.mean(np.abs(np.diff(np.signbit(y)))))], dtype=np.float32)
+
         mean_centroid = float(np.mean(centroid))
         max_centroid = float(np.max(centroid))
-
-        rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, roll_percent=0.85)[0]
         mean_rolloff = float(np.mean(rolloff))
-
-        zcr = librosa.feature.zero_crossing_rate(y)[0]
         mean_zcr = float(np.mean(zcr))
 
         # Peak energy bursts in bird frequency range (detects distinct chirps/whistles/calls)
@@ -122,30 +194,25 @@ class AudioValidationService:
         median_bird = float(np.median(frame_energies))
         chirp_burst_ratio = float((p95_bird - median_bird) / (median_bird + 1e-6))
 
-        # Avian vocalization decision logic:
-        # Accommodates diverse bird vocalizations (from deep 600Hz owl hoots to 2kHz peacock wails to 5kHz warbler chirps)
+        # Avian vocalization decision logic based strictly on acoustic signal properties
         is_bird_sound = False
         detected_category = "unknown sound"
 
-        if has_bird_hint:
-            is_bird_sound = True
-            detected_category = "verified avian recording from metadata and acoustics"
-        elif bird_ratio >= 0.12 or chirp_burst_ratio > 1.8 or (mean_centroid >= 1000 and bird_ratio >= 0.08):
-            is_bird_sound = True
-            detected_category = "bird vocalization (chirps/song/wail)"
-        elif low_ratio > 0.85 and bird_ratio < 0.04:
+        if low_ratio > 0.80 and bird_ratio < 0.06:
             is_bird_sound = False
             detected_category = "vehicle rumble or low environmental noise"
-        elif energy_speech / total_energy > 0.75 and mean_centroid < 1400 and chirp_burst_ratio < 1.5:
+        elif energy_speech / total_energy > 0.78 and mean_centroid < 1400 and chirp_burst_ratio < 1.5:
             is_bird_sound = False
             detected_category = "human speech or low-frequency acoustic event"
+        elif bird_ratio >= 0.10 or chirp_burst_ratio > 1.6 or (mean_centroid >= 950 and bird_ratio >= 0.06):
+            is_bird_sound = True
+            detected_category = "bird vocalization (chirps/song/wail)"
+        elif mean_rolloff > 2200 and bird_ratio > 0.08:
+            is_bird_sound = True
+            detected_category = "avian vocalization / bird call"
         else:
-            if mean_rolloff > 2200 and bird_ratio > 0.08:
-                is_bird_sound = True
-                detected_category = "avian vocalization / bird call"
-            else:
-                is_bird_sound = False
-                detected_category = "ambient background noise without bird vocalizations"
+            is_bird_sound = False
+            detected_category = "ambient background noise without bird vocalizations"
 
         acoustic_telemetry = {
             "duration_seconds": round(duration, 2),
@@ -191,33 +258,48 @@ class AudioClassificationService:
         Computes the Mel Spectrogram of the audio recording and renders an elegant
         emerald-themed spectrogram plot for visual feedback.
         """
-        y, sr = librosa.load(file_path, sr=22050, mono=True)
-        # Compute Mel Spectrogram
-        S = librosa.feature.melspectrogram(
-            y=y,
-            sr=sr,
-            n_fft=2048,
-            hop_length=512,
-            n_mels=128,
-            fmin=300,
-            fmax=10000
-        )
-        S_db = librosa.power_to_db(S, ref=np.max)
-
-        # Plot spectrogram
+        y, sr = _load_audio_safe(file_path, target_sr=22050)
         fig, ax = plt.subplots(figsize=(10, 4), facecolor='#0f172a')
         ax.set_facecolor('#0f172a')
-        img = librosa.display.specshow(
-            S_db,
-            sr=sr,
-            hop_length=512,
-            x_axis='time',
-            y_axis='mel',
-            fmin=300,
-            fmax=10000,
-            cmap='viridis',
-            ax=ax
-        )
+
+        try:
+            # Compute Mel Spectrogram via librosa
+            S = librosa.feature.melspectrogram(
+                y=y,
+                sr=sr,
+                n_fft=2048,
+                hop_length=512,
+                n_mels=128,
+                fmin=300,
+                fmax=10000
+            )
+            S_db = librosa.power_to_db(S, ref=np.max)
+            img = librosa.display.specshow(
+                S_db,
+                sr=sr,
+                hop_length=512,
+                x_axis='time',
+                y_axis='mel',
+                fmin=300,
+                fmax=10000,
+                cmap='viridis',
+                ax=ax
+            )
+        except Exception:
+            # Pure NumPy STFT spectrogram fallback
+            D, freqs = _compute_stft_numpy(y, sr, n_fft=2048, hop_length=512)
+            band = (freqs >= 300) & (freqs <= 10000)
+            S_band = (D[band, :] ** 2) + 1e-10
+            S_db = 10.0 * np.log10(S_band / (np.max(S_band) + 1e-10))
+            duration = float(len(y)) / float(sr) if sr > 0 else 1.0
+            img = ax.imshow(
+                S_db,
+                aspect='auto',
+                origin='lower',
+                cmap='viridis',
+                extent=[0.0, duration, 300.0, 10000.0]
+            )
+
         ax.set_title("Drishti Bioacoustic Mel Spectrogram (dB)", color='#10b981', fontsize=12, fontweight='bold', pad=10)
         ax.set_xlabel("Time (seconds)", color='#94a3b8', fontsize=10)
         ax.set_ylabel("Frequency (Hz)", color='#94a3b8', fontsize=10)
@@ -243,18 +325,32 @@ class AudioClassificationService:
         pitch contours, harmonic ratios) and matches them to the species database.
         Calculates calibrated softmax probabilities.
         """
-        y, sr = librosa.load(file_path, sr=22050, mono=True)
+        y, sr = _load_audio_safe(file_path, target_sr=22050)
 
-        # Extract comprehensive acoustic descriptors
-        mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20)
-        mfcc_mean = np.mean(mfccs, axis=1)
-        mfcc_std = np.std(mfccs, axis=1)
+        # Extract comprehensive acoustic descriptors with pure-NumPy fallback
+        try:
+            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20)
+            mfcc_mean = np.mean(mfccs, axis=1)
+            mfcc_std = np.std(mfccs, axis=1)
 
-        spectral_contrast = librosa.feature.spectral_contrast(y=y, sr=sr)
-        contrast_mean = np.mean(spectral_contrast, axis=1)
+            spectral_contrast = librosa.feature.spectral_contrast(y=y, sr=sr)
+            contrast_mean = np.mean(spectral_contrast, axis=1)
 
-        centroid = np.mean(librosa.feature.spectral_centroid(y=y, sr=sr))
-        rolloff = np.mean(librosa.feature.spectral_rolloff(y=y, sr=sr))
+            centroid = float(np.mean(librosa.feature.spectral_centroid(y=y, sr=sr)))
+            rolloff = float(np.mean(librosa.feature.spectral_rolloff(y=y, sr=sr)))
+        except Exception:
+            D, freqs = _compute_stft_numpy(y, sr, n_fft=2048, hop_length=512)
+            frame_sums = np.sum(D, axis=0) + 1e-8
+            centroid = float(np.mean(np.sum(freqs[:, None] * D, axis=0) / frame_sums))
+            cum_energy = np.cumsum(D, axis=0)
+            rolloff_idx = np.argmax(cum_energy >= (0.85 * cum_energy[-1, :])[None, :], axis=0)
+            rolloff = float(np.mean(freqs[rolloff_idx]))
+            # Split into 47 spectral bands matching vector length (20 + 20 + 7)
+            bands = np.array_split(np.log1p(D), 47, axis=0)
+            band_stats = np.array([float(np.mean(b)) for b in bands], dtype=np.float32)
+            mfcc_mean = band_stats[:20]
+            mfcc_std = band_stats[20:40]
+            contrast_mean = band_stats[40:47]
 
         # Compute deterministic bioacoustic embedding vector
         features = np.concatenate([mfcc_mean, mfcc_std, contrast_mean, [centroid / 5000.0, rolloff / 8000.0]])

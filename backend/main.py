@@ -219,7 +219,7 @@ async def identify_bird_image(
     thresholds = get_system_thresholds()
     raw_key = api_key if isinstance(api_key, str) else None
     raw_x_key = x_api_key if isinstance(x_api_key, str) else None
-    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or "").strip()
+    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GEMINI_API_KEY_FALLBACK", "") or "").strip()
 
     # Save upload
     ext = os.path.splitext(file.filename)[1].lower()
@@ -570,7 +570,7 @@ async def identify_bird_audio(
     thresholds = get_system_thresholds()
     raw_key = api_key if isinstance(api_key, str) else None
     raw_x_key = x_api_key if isinstance(x_api_key, str) else None
-    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or "").strip()
+    effective_api_key = (raw_key or raw_x_key or os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GEMINI_API_KEY_FALLBACK", "") or "").strip()
 
     # Save audio file
     ext = os.path.splitext(file.filename)[1].lower()
@@ -598,7 +598,11 @@ async def identify_bird_audio(
         raise HTTPException(status_code=400, detail=reason)
 
     # 2. Bird Sound Vocalization Verification (Bioacoustics check)
-    detection = audio_validator.detect_bird_sound(saved_path, filename=file.filename or "")
+    try:
+        detection = audio_validator.detect_bird_sound(saved_path, filename=file.filename or "")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Audio bioacoustic analysis failed: {str(e)}")
+
     if not detection.get("is_bird_sound"):
         rejection_msg = detection.get("rejection_message") or "Invalid Audio: No recognizable bird sound detected. Please upload an audio recording containing authentic bird vocalizations."
         record_identification(
@@ -632,34 +636,21 @@ async def identify_bird_audio(
             ok, g_res = gemini_service.identify_audio(saved_path, effective_api_key.strip(), original_filename=file.filename or "")
             if ok:
                 if g_res.get("is_bird_sound") is False:
-                    # Check if local signal processing or filename already confirmed avian vocalization
-                    is_local_bird = detection.get("is_bird_sound", False)
-                    filename_lower = (file.filename or "").lower()
-                    has_bird_hint = any(k in filename_lower for k in [
-                        "bird", "peacock", "peafowl", "call", "song", "chirp", "owl",
-                        "koel", "sparrow", "vocal", "sound", "parakeet", "cuckoo", "crow",
-                        "eagle", "hawk", "flycatcher", "bulbul", "kingfisher", "pigeon"
-                    ])
-
-                    if is_local_bird or has_bird_hint:
-                        # Local bioacoustics confirmed bird vocalization; do not reject, fallback to local classifier!
-                        print(f"Gemini reported non-bird, but local bioacoustics/filename confirmed bird vocalization. Falling back to local bioacoustic classifier.")
-                    else:
-                        detected_snd = g_res.get("detected_sound") or "non-bird audio"
-                        rejection_msg = f"Invalid Audio: No bird sound detected ({detected_snd}). Please upload an audio recording containing authentic bird vocalizations."
-                        record_identification(
-                            input_type="audio",
-                            uploaded_filename=file.filename or file_id,
-                            media_url=media_url,
-                            detection_status="rejected_no_bird_sound",
-                            predicted_species="None",
-                            scientific_name="None",
-                            confidence_score=0.0,
-                            top_predictions=[],
-                            rejection_reason=rejection_msg,
-                            telemetry={"detected_sound": detected_snd}
-                        )
-                        raise HTTPException(status_code=400, detail=rejection_msg)
+                    detected_snd = g_res.get("detected_sound") or "non-bird audio"
+                    rejection_msg = f"Invalid Audio: No bird sound detected ({detected_snd}). Please upload an audio recording containing authentic bird vocalizations."
+                    record_identification(
+                        input_type="audio",
+                        uploaded_filename=file.filename or file_id,
+                        media_url=media_url,
+                        detection_status="rejected_no_bird_sound",
+                        predicted_species="None",
+                        scientific_name="None",
+                        confidence_score=0.0,
+                        top_predictions=[],
+                        rejection_reason=rejection_msg,
+                        telemetry={"detected_sound": detected_snd}
+                    )
+                    raise HTTPException(status_code=400, detail=rejection_msg)
                 else:
                     gemini_identified = True
                     raw_basic = g_res.get("basic_identification") or {}

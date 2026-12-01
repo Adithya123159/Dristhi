@@ -213,15 +213,18 @@ export default function IdentifyBird({
     } catch (err) {
       console.error('Classification request error:', err);
       const msg = err.message || 'An error occurred during identification.';
-      // Provide clean user-facing error message matching specifications
-      if (msg.toLowerCase().includes('format') || msg.toLowerCase().includes('unsupported') || msg.toLowerCase().includes('exceeds maximum')) {
+      const lowerMsg = msg.toLowerCase();
+      // Distinguish connection/server errors from genuine media/bioacoustic validation rejections
+      if (lowerMsg.includes('failed to fetch') || lowerMsg.includes('networkerror') || lowerMsg.includes('network request failed') || lowerMsg.includes('server error 500')) {
+        setErrorMessage(`Connection Error: Unable to complete analysis (${msg}). Please ensure the backend server is running and try again.`);
+      } else if (lowerMsg.includes('format') || lowerMsg.includes('unsupported') || lowerMsg.includes('exceeds maximum')) {
         setErrorMessage(msg.startsWith('Invalid Format') ? msg : `Invalid Format: ${msg}`);
-      } else if (msg.toLowerCase().includes('different bird') || msg.toLowerCase().includes('multiple different') || msg.toLowerCase().includes('invalid image')) {
+      } else if (lowerMsg.includes('different bird') || lowerMsg.includes('multiple different') || lowerMsg.includes('invalid image')) {
         setErrorMessage(msg.startsWith('Invalid Image') ? msg : `Invalid Image: ${msg}`);
-      } else if (activeTab === 'audio' || msg.toLowerCase().includes('invalid audio') || msg.toLowerCase().includes('vocalization') || msg.toLowerCase().includes('sound') || msg.toLowerCase().includes('silent')) {
+      } else if (lowerMsg.includes('invalid audio') || lowerMsg.includes('vocalization') || lowerMsg.includes('bird sound') || lowerMsg.includes('silent') || lowerMsg.includes('duration') || (activeTab === 'audio' && lowerMsg.includes('sound'))) {
         const cleanMsg = msg.replace(/^(Invalid Input|Invalid Audio):\s*/i, '');
         setErrorMessage(`Invalid Audio: ${cleanMsg}`);
-      } else if (msg.toLowerCase().includes('no bird') || msg.toLowerCase().includes('invalid input')) {
+      } else if (lowerMsg.includes('no bird') || lowerMsg.includes('invalid input')) {
         setErrorMessage(msg.startsWith('Invalid Input') ? msg : `Invalid Input: ${msg}`);
       } else {
         setErrorMessage(msg);
@@ -280,14 +283,19 @@ export default function IdentifyBird({
           <div className="pt-6 space-y-6">
             {/* ERROR ALERT BOX */}
             {errorMessage && (() => {
-              const isFormatError = errorMessage.toLowerCase().includes('format') || errorMessage.toLowerCase().includes('unsupported') || errorMessage.toLowerCase().includes('exceeds maximum');
-              const isInvalidAudio = errorMessage.toLowerCase().includes('invalid audio') || (activeTab === 'audio' && !isFormatError);
-              const isInvalidImage = errorMessage.toLowerCase().includes('invalid image') || (activeTab === 'image' && errorMessage.toLowerCase().includes('different'));
+              const lowerErr = errorMessage.toLowerCase();
+              const isConnectionError = lowerErr.includes('connection error') || lowerErr.includes('failed to fetch');
+              const isFormatError = !isConnectionError && (lowerErr.includes('format') || lowerErr.includes('unsupported') || lowerErr.includes('exceeds maximum'));
+              const isInvalidAudio = !isConnectionError && !isFormatError && (lowerErr.includes('invalid audio') || activeTab === 'audio');
+              const isInvalidImage = !isConnectionError && !isFormatError && (lowerErr.includes('invalid image') || (activeTab === 'image' && lowerErr.includes('different')));
 
               let badgeText = 'Invalid Input';
               let titleText = 'Invalid Input';
 
-              if (isFormatError) {
+              if (isConnectionError) {
+                badgeText = 'Connection Error';
+                titleText = 'Server Communication Issue';
+              } else if (isFormatError) {
                 badgeText = 'Invalid Format';
                 titleText = activeTab === 'image' ? 'Unsupported Image Format' : 'Unsupported Audio Format';
               } else if (isInvalidAudio) {
@@ -319,7 +327,9 @@ export default function IdentifyBird({
                       {errorMessage}
                     </p>
                     <p className="text-[11px] text-rose-700/80 font-normal pt-1">
-                      {isFormatError
+                      {isConnectionError
+                        ? 'Please check that the backend API server is running on port 8000 and retry your upload.'
+                        : isFormatError
                         ? (activeTab === 'image'
                             ? 'Supported formats: JPG, JPEG, PNG, WebP (Max 15MB). Please upload a valid image file.'
                             : 'Supported formats: WAV, MP3, FLAC, M4A, OGG (Max 25MB, up to 3 mins). Please upload a valid audio recording.'

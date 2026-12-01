@@ -2,7 +2,7 @@ import os
 import json
 import base64
 import requests
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,14 +13,17 @@ class GeminiMultimodalService:
     Supports:
     1. Bird Image Identification (Vision)
     2. Bird Voice / Audio Identification (Bioacoustics)
-    Enforces strict bird vs non-bird validation.
+    Enforces strict bird vs non-bird validation and automatic multi-key failover.
     """
 
     SUPPORTED_MODELS = [
+        "gemini-3.5-flash",
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
         "gemini-2.5-flash",
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro",
         "gemini-flash-latest"
     ]
 
@@ -36,12 +39,81 @@ class GeminiMultimodalService:
             text = text[:-3]
         return text.strip()
 
+    @staticmethod
+    def _get_api_keys(primary_api_key: str) -> List[str]:
+        """Collects primary and fallback API keys in priority order without duplicates."""
+        candidates = [
+            primary_api_key or "",
+            os.environ.get("GEMINI_API_KEY", ""),
+            os.environ.get("GEMINI_API_KEY_FALLBACK", ""),
+            os.environ.get("GEMINI_API_KEY_2", "")
+        ]
+        keys: List[str] = []
+        for raw in candidates:
+            for part in raw.split(","):
+                k = part.strip()
+                if k and k not in keys:
+                    keys.append(k)
+        return keys
+
+    def _call_gemini_with_failover(
+        self,
+        payload: Dict[str, Any],
+        primary_api_key: str,
+        context_label: str = "Vision"
+    ) -> Tuple[bool, Dict[str, Any]]:
+        """
+        Executes Gemini API request across supported models and automatically switches
+        to fallback API keys if the primary key exceeds its quota or returns key errors.
+        """
+        api_keys = self._get_api_keys(primary_api_key)
+        if not api_keys:
+            return False, {"error": "No API key provided."}
+
+        last_error = ""
+        for key_idx, current_key in enumerate(api_keys):
+            for model_name in self.SUPPORTED_MODELS:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={current_key}"
+                headers = {"Content-Type": "application/json"}
+                try:
+                    res = requests.post(url, headers=headers, json=payload, timeout=35)
+                    if res.status_code == 200:
+                        try:
+                            data = res.json()
+                            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                            cleaned = self._clean_json_response(raw_text)
+                            parsed = json.loads(cleaned)
+                            return True, parsed
+                        except Exception as parse_err:
+                            last_error = f"Failed to parse Gemini {context_label} response: {parse_err}"
+                            continue
+                    elif res.status_code in (400, 401, 403):
+                        err_json = res.json() if "application/json" in res.headers.get("Content-Type", "") else {}
+                        msg = err_json.get("error", {}).get("message", res.text)
+                        last_error = msg
+                        if "API_KEY_INVALID" in msg or "API key not valid" in msg or res.status_code in (401, 403):
+                            print(f"Gemini key #{key_idx + 1} error ({res.status_code}), trying next key if available.")
+                            break
+                    elif res.status_code == 429:
+                        err_json = res.json() if "application/json" in res.headers.get("Content-Type", "") else {}
+                        msg = err_json.get("error", {}).get("message", res.text)
+                        last_error = f"HTTP 429: {msg[:150]}"
+                        print(f"Gemini key #{key_idx + 1} limit exceeded on {model_name} (429), trying fallback...")
+                        continue
+                    else:
+                        last_error = f"HTTP {res.status_code}: {res.text[:120]}"
+                except Exception as e:
+                    last_error = str(e)
+                    continue
+
+        return False, {"error": f"Gemini {context_label} API request failed: {last_error or 'Network error'}"}
+
     def identify_image(self, image_path: str, api_key: str) -> Tuple[bool, Dict[str, Any]]:
         """
         Analyzes bird photograph using Google Gemini Vision.
         Returns: (success: bool, result_or_error_dict)
         """
-        if not api_key or not api_key.strip():
+        if not self._get_api_keys(api_key):
             return False, {"error": "No API key provided."}
 
         ext = os.path.splitext(image_path)[1].lower()
@@ -171,45 +243,14 @@ class GeminiMultimodalService:
             }
         }
 
-        res = None
-        last_error = ""
-        for model_name in self.SUPPORTED_MODELS:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key.strip()}"
-            headers = {"Content-Type": "application/json"}
-            try:
-                res = requests.post(url, headers=headers, json=payload, timeout=25)
-                if res.status_code == 200:
-                    break
-                elif res.status_code in (400, 401, 403):
-                    err_json = res.json() if "application/json" in res.headers.get("Content-Type", "") else {}
-                    msg = err_json.get("error", {}).get("message", res.text)
-                    if "API_KEY_INVALID" in msg or "API key not valid" in msg or res.status_code in (401, 403):
-                        return False, {"error": "Invalid Google Gemini API Key. Please verify your API key."}
-                    last_error = msg
-                else:
-                    last_error = f"HTTP {res.status_code}: {res.text[:120]}"
-            except Exception as e:
-                last_error = str(e)
-                continue
-
-        if not res or res.status_code != 200:
-            return False, {"error": f"Gemini Vision API request failed: {last_error or 'Network error'}"}
-
-        try:
-            data = res.json()
-            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-            cleaned = self._clean_json_response(raw_text)
-            parsed = json.loads(cleaned)
-            return True, parsed
-        except Exception as e:
-            return False, {"error": f"Failed to parse Gemini Vision response: {e}"}
+        return self._call_gemini_with_failover(payload, api_key, context_label="Vision")
 
     def identify_audio(self, audio_path: str, api_key: str, original_filename: str = "") -> Tuple[bool, Dict[str, Any]]:
         """
         Analyzes bird vocalization / voice recording using Google Gemini Audio Understanding.
         Returns: (success: bool, result_or_error_dict)
         """
-        if not api_key or not api_key.strip():
+        if not self._get_api_keys(api_key):
             return False, {"error": "No API key provided."}
 
         ext = os.path.splitext(audio_path)[1].lower()
@@ -334,36 +375,5 @@ class GeminiMultimodalService:
             }
         }
 
-        res = None
-        last_error = ""
-        for model_name in self.SUPPORTED_MODELS:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key.strip()}"
-            headers = {"Content-Type": "application/json"}
-            try:
-                res = requests.post(url, headers=headers, json=payload, timeout=25)
-                if res.status_code == 200:
-                    break
-                elif res.status_code in (400, 401, 403):
-                    err_json = res.json() if "application/json" in res.headers.get("Content-Type", "") else {}
-                    msg = err_json.get("error", {}).get("message", res.text)
-                    if "API_KEY_INVALID" in msg or "API key not valid" in msg or res.status_code in (401, 403):
-                        return False, {"error": "Invalid Google Gemini API Key. Please verify your API key."}
-                    last_error = msg
-                else:
-                    last_error = f"HTTP {res.status_code}: {res.text[:120]}"
-            except Exception as e:
-                last_error = str(e)
-                continue
-
-        if not res or res.status_code != 200:
-            return False, {"error": f"Gemini Audio API request failed: {last_error or 'Network error'}"}
-
-        try:
-            data = res.json()
-            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-            cleaned = self._clean_json_response(raw_text)
-            parsed = json.loads(cleaned)
-            return True, parsed
-        except Exception as e:
-            return False, {"error": f"Failed to parse Gemini Audio response: {e}"}
+        return self._call_gemini_with_failover(payload, api_key, context_label="Audio")
 
